@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import { Icon } from '../components/Icon';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { formatDateParts, formatRupiah } from '../data/seedData';
@@ -18,6 +19,7 @@ import type {
   ServiceLog,
   UserDevice,
 } from '../types/lapify';
+import { MaintenanceScheduleScreen } from './MaintenanceScheduleScreen';
 
 interface LaptopkuScreenProps {
   activeDevice: UserDevice;
@@ -29,7 +31,8 @@ interface LaptopkuScreenProps {
   onDeleteTask: (taskId: string) => void;
   onDeleteServiceLog: (logId: string) => void;
   onOpenDeviceManager: () => void;
-  onOpenAddTask: () => void;
+  onOpenAddTask?: () => void;
+  onAddTask?: (task: MaintenanceTask) => void;
   onOpenAddServiceLog: () => void;
 }
 
@@ -43,19 +46,55 @@ export function LaptopkuScreen({
   onDeleteTask,
   onDeleteServiceLog,
   onOpenDeviceManager,
-  onOpenAddTask,
+  onAddTask,
   onOpenAddServiceLog,
 }: LaptopkuScreenProps) {
   const { colors, shadows } = useTheme();
+  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [localTasks, setLocalTasks] = useState<MaintenanceTask[]>([]);
+  const [notificationIds, setNotificationIds] = useState<Record<string, string>>({});
 
-  const deviceTasks = tasks.filter((t) => t.deviceId === activeDevice.id);
+  if (isScheduleOpen) {
+    return (
+      <MaintenanceScheduleScreen
+        deviceId={activeDevice.id}
+        deviceName={activeDevice.model}
+        hapticsEnabled={hapticsEnabled}
+        onClose={() => setIsScheduleOpen(false)}
+        onScheduleCreated={(newTask, notifId) => {
+          setLocalTasks((prev) => [newTask, ...prev]);
+          setNotificationIds((prev) => ({ ...prev, [newTask.id]: notifId }));
+          onAddTask?.(newTask);
+        }}
+      />
+    );
+  }
+
+  const allTasks = [...localTasks, ...tasks];
+  const deviceTasks = allTasks.filter((t) => t.deviceId === activeDevice.id);
   const deviceLogs = serviceLogs.filter((l) => l.deviceId === activeDevice.id);
   const completedCount = deviceTasks.filter((t) => t.completed).length;
 
-  const handleToggleTask = (id: string) => {
+  const handleToggleTask = async (id: string) => {
     if (hapticsEnabled) {
       Haptics.selectionAsync().catch(() => {});
     }
+
+    const isLocal = localTasks.some((t) => t.id === id);
+    if (isLocal) {
+      const target = localTasks.find((t) => t.id === id);
+      const willComplete = target ? !target.completed : true;
+      setLocalTasks((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, completed: !item.completed } : item,
+        ),
+      );
+      if (willComplete && notificationIds[id]) {
+        await Notifications.cancelScheduledNotificationAsync(notificationIds[id]).catch(() => {});
+      }
+      return;
+    }
+
     onToggleTask(id);
   };
 
@@ -68,7 +107,18 @@ export function LaptopkuScreen({
         {
           text: 'Hapus',
           style: 'destructive',
-          onPress: () => onDeleteTask(task.id),
+          onPress: async () => {
+            if (notificationIds[task.id]) {
+              await Notifications.cancelScheduledNotificationAsync(
+                notificationIds[task.id],
+              ).catch(() => {});
+            }
+            if (localTasks.some((t) => t.id === task.id)) {
+              setLocalTasks((prev) => prev.filter((t) => t.id !== task.id));
+            } else {
+              onDeleteTask(task.id);
+            }
+          },
         },
       ],
     );
@@ -326,7 +376,7 @@ export function LaptopkuScreen({
             {completedCount}/{deviceTasks.length}
           </Text>
           <Pressable
-            onPress={onOpenAddTask}
+            onPress={() => setIsScheduleOpen(true)}
             style={[
               styles.addMiniBtn,
               {

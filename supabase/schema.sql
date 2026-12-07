@@ -1,10 +1,5 @@
--- Spective - Supabase PostgreSQL Schema
--- Jalankan file ini di Supabase Dashboard -> SQL Editor (lalu jalankan seed.sql)
--- Atau jalankan supabase/setup_all.sql sekaligus.
-
 create extension if not exists pgcrypto;
 
--- 1. Katalog Laptop Rekomendasi
 create table if not exists public.laptops (
   id text primary key,
   brand text not null,
@@ -27,7 +22,6 @@ create table if not exists public.laptops (
   created_at timestamptz not null default now()
 );
 
--- 2. Katalog Gejala & Estimasi Biaya Servis
 create table if not exists public.diagnosis_catalog (
   id text primary key,
   symptom_key text not null unique,
@@ -42,7 +36,6 @@ create table if not exists public.diagnosis_catalog (
   sort_order integer not null default 0
 );
 
--- 3. Profil & Preferensi Pengguna (per client_id atau akun terautentikasi)
 create table if not exists public.user_profiles (
   client_id text primary key,
   auth_user_id uuid,
@@ -58,7 +51,6 @@ create table if not exists public.user_profiles (
   updated_at timestamptz not null default now()
 );
 
--- 4. Laptop Tersimpan & Daftar Perbandingan
 create table if not exists public.saved_laptops (
   id uuid primary key default gen_random_uuid(),
   client_id text not null,
@@ -69,7 +61,6 @@ create table if not exists public.saved_laptops (
   unique (client_id, laptop_id)
 );
 
--- 5. Perangkat Laptop Milik Pengguna ("Laptopku")
 create table if not exists public.user_devices (
   id text primary key,
   client_id text not null,
@@ -87,7 +78,6 @@ create table if not exists public.user_devices (
   created_at timestamptz not null default now()
 );
 
--- 6. Jadwal Perawatan Berkala
 create table if not exists public.maintenance_tasks (
   id text primary key,
   client_id text not null,
@@ -101,7 +91,6 @@ create table if not exists public.maintenance_tasks (
   created_at timestamptz not null default now()
 );
 
--- 7. Riwayat Log Servis & Upgrade
 create table if not exists public.service_logs (
   id text primary key,
   client_id text not null,
@@ -114,7 +103,6 @@ create table if not exists public.service_logs (
   created_at timestamptz not null default now()
 );
 
--- 8. Riwayat Diagnosa Kendala
 create table if not exists public.diagnosis_history (
   id text primary key,
   client_id text not null,
@@ -127,7 +115,6 @@ create table if not exists public.diagnosis_history (
   created_at timestamptz not null default now()
 );
 
--- 9. Notifikasi Aplikasi
 create table if not exists public.app_notifications (
   id text primary key,
   client_id text not null,
@@ -139,7 +126,6 @@ create table if not exists public.app_notifications (
   created_at timestamptz not null default now()
 );
 
--- Indexes
 create index if not exists idx_saved_laptops_client on public.saved_laptops (client_id);
 create index if not exists idx_user_devices_client on public.user_devices (client_id);
 create index if not exists idx_maintenance_tasks_client_device on public.maintenance_tasks (client_id, device_id);
@@ -147,7 +133,6 @@ create index if not exists idx_service_logs_client_device on public.service_logs
 create index if not exists idx_diagnosis_history_client on public.diagnosis_history (client_id, created_at desc);
 create index if not exists idx_notifications_client on public.app_notifications (client_id, created_at desc);
 
--- Row Level Security (RLS)
 alter table public.laptops enable row level security;
 alter table public.diagnosis_catalog enable row level security;
 alter table public.user_profiles enable row level security;
@@ -158,7 +143,6 @@ alter table public.service_logs enable row level security;
 alter table public.diagnosis_history enable row level security;
 alter table public.app_notifications enable row level security;
 
--- Kebijakan akses katalog publik (baca untuk semua pengguna aplikasi)
 drop policy if exists "Public read laptops" on public.laptops;
 create policy "Public read laptops"
   on public.laptops for select
@@ -171,8 +155,6 @@ create policy "Public read diagnosis catalog"
   to anon, authenticated
   using (true);
 
--- Kebijakan akses data perangkat/pengguna untuk mode Expo Go (client_id scoped).
--- Catatan produksi: jika mengaktifkan Supabase Auth wajib, ganti kondisi menjadi auth.uid() = auth_user_id.
 drop policy if exists "Anon and auth access profiles" on public.user_profiles;
 create policy "Anon and auth access profiles"
   on public.user_profiles for all

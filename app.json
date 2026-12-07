@@ -35,7 +35,8 @@
           "cameraPermission": "Spective membutuhkan akses kamera untuk memotret kondisi laptop.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-notifications"
     ]
   }
 }

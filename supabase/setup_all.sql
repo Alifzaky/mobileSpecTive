@@ -1,9 +1,5 @@
--- Spective - Setup Lengkap Supabase (Schema + Seed Data)
--- Salin seluruh isi file ini ke Supabase Dashboard -> SQL Editor -> Run.
-
 create extension if not exists pgcrypto;
 
--- 1. Katalog Laptop Rekomendasi
 create table if not exists public.laptops (
   id text primary key,
   brand text not null,
@@ -26,7 +22,6 @@ create table if not exists public.laptops (
   created_at timestamptz not null default now()
 );
 
--- 2. Katalog Gejala & Estimasi Biaya Servis
 create table if not exists public.diagnosis_catalog (
   id text primary key,
   symptom_key text not null unique,
@@ -41,7 +36,6 @@ create table if not exists public.diagnosis_catalog (
   sort_order integer not null default 0
 );
 
--- 3. Profil & Preferensi Pengguna
 create table if not exists public.user_profiles (
   client_id text primary key,
   auth_user_id uuid,
@@ -57,7 +51,6 @@ create table if not exists public.user_profiles (
   updated_at timestamptz not null default now()
 );
 
--- 4. Laptop Tersimpan & Daftar Perbandingan
 create table if not exists public.saved_laptops (
   id uuid primary key default gen_random_uuid(),
   client_id text not null,
@@ -68,7 +61,6 @@ create table if not exists public.saved_laptops (
   unique (client_id, laptop_id)
 );
 
--- 5. Perangkat Laptop Milik Pengguna ("Laptopku")
 create table if not exists public.user_devices (
   id text primary key,
   client_id text not null,
@@ -86,7 +78,6 @@ create table if not exists public.user_devices (
   created_at timestamptz not null default now()
 );
 
--- 6. Jadwal Perawatan Berkala
 create table if not exists public.maintenance_tasks (
   id text primary key,
   client_id text not null,
@@ -100,7 +91,6 @@ create table if not exists public.maintenance_tasks (
   created_at timestamptz not null default now()
 );
 
--- 7. Riwayat Log Servis & Upgrade
 create table if not exists public.service_logs (
   id text primary key,
   client_id text not null,
@@ -113,7 +103,6 @@ create table if not exists public.service_logs (
   created_at timestamptz not null default now()
 );
 
--- 8. Riwayat Diagnosa Kendala
 create table if not exists public.diagnosis_history (
   id text primary key,
   client_id text not null,
@@ -126,7 +115,6 @@ create table if not exists public.diagnosis_history (
   created_at timestamptz not null default now()
 );
 
--- 9. Notifikasi Aplikasi
 create table if not exists public.app_notifications (
   id text primary key,
   client_id text not null,
@@ -191,7 +179,6 @@ drop policy if exists "Anon and auth access notifications" on public.app_notific
 create policy "Anon and auth access notifications"
   on public.app_notifications for all to anon, authenticated using (true) with check (true);
 
--- Seed Data Katalog Laptop
 insert into public.laptops (
   id, brand, model, category, tags, processor, ram_gb, storage_gb, gpu,
   display, battery_wh, weight_kg, compact_specs, price_idr, base_match_score,
@@ -280,7 +267,6 @@ on conflict (id) do update set
   highlights = excluded.highlights,
   description = excluded.description;
 
--- Seed Data Katalog Diagnosa
 insert into public.diagnosis_catalog (
   id, symptom_key, icon_name, service_title, service_subtitle,
   min_cost_idr, max_cost_idr, accent_color, possible_cause, quick_action, sort_order

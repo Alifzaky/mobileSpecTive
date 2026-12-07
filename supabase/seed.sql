@@ -1,6 +1,3 @@
--- Spective - Seed Data Katalog Laptop & Katalog Diagnosa
--- Jalankan setelah schema.sql
-
 insert into public.laptops (
   id, brand, model, category, tags, processor, ram_gb, storage_gb, gpu,
   display, battery_wh, weight_kg, compact_specs, price_idr, base_match_score,
