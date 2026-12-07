@@ -12,7 +12,7 @@
 
 ## Instalasi
 
-Buka terminal di folder utama project `lapify-app`, lalu jalankan:
+Buka terminal di folder utama project `mobileSpecTive`, lalu jalankan:
 
 ```bash
 npm install
