@@ -1,113 +1,43 @@
- # 💻 mobileSpecTive
+# Spective — Asisten Rekomendasi & Perawatan Laptop (Expo Go)
 
-Aplikasi mobile untuk membantu pengguna memilih laptop yang sesuai kebutuhan, sekaligus memberikan panduan perawatan perangkat agar tetap optimal. Project ini masih dalam tahap pengembangan awal, jadi struktur dan fitur bisa berubah seiring progressnya.
-
-## Status Proyek
-
-Draft / belum final
-
-## Deskripsi
-
-mobileSpecTive adalah aplikasi berbasis React Native dengan Expo yang menampilkan:
-
-- rekomendasi laptop berdasarkan kebutuhan utama seperti Coding, Gaming, dan Office
-- fitur pencarian laptop berdasarkan nama atau processor
-- informasi harga dan spesifikasi dasar
-- halaman detail laptop
-- panduan perawatan hardware seperti menjaga baterai dan membersihkan debu
-
-Aplikasi ini dibuat dengan pendekatan mobile-first untuk memudahkan pengguna melihat rekomendasi dengan cepat dan nyaman di perangkat mobile.
+Aplikasi mobile React Native (Expo Go) yang dikonversi dari desain awal **Spective** dengan tambahan **Tema Terang (Light Mode)**, **Pengaturan Tema Sistem**, dan **Integrasi Database Supabase PostgreSQL**.
 
 ## Fitur Utama
 
-- Filter kategori laptop: Semua, Coding, Gaming, Office
-- Search berdasarkan kata kunci
-- Statistik total model dan rata-rata harga
-- Halaman detail tiap laptop
-- Panduan tips perawatan hardware
-- UI yang sederhana, bersih, dan responsif untuk mobile
+1. **Eksplorasi & Rekomendasi Laptop**
+   - Pencarian real-time berdasarkan merek, seri, prosesor, GPU, atau kategori.
+   - Filter cepat (`Semua`, `Coding`, `Gaming`, `Desain`, `Kuliah`).
+   - **Quiz Rekomendasi 4 Langkah** untuk menghitung skor kecocokan dinamis.
+   - **Perbandingan Laptop** side-by-side & **Simpan / Bookmark**.
+2. **Laptopku (Perawatan & Riwayat Servis)**
+   - Kartu perangkat aktif (status garansi, kesehatan baterai, servis terakhir).
+   - Manajemen multi-perangkat (daftar, edit baterai/garansi, tambah perangkat baru).
+   - Checklist **Jadwal Perawatan Berkala** + tambah jadwal kustom.
+   - **Log Servis & Upgrade** + tambah catatan servis.
+3. **Diagnosa Kendala**
+   - Pemilihan multi-gejala interaktif (`Cepat Panas`, `Baterai Boros`, `Kipas Berisik`, `Booting Lambat`, `Layar Bermasalah`, `Keyboard Error`).
+   - Analisa penyebab, tips cepat, estimasi biaya servis dinamis, dan simpan riwayat diagnosa ke Supabase.
+4. **Profil, Tema & Database**
+   - Switcher tema **Gelap** (default), **Terang**, dan **Ikuti Sistem**, plus tombol ganti cepat di setiap header.
+   - Status koneksi Supabase, sinkronisasi manual, dan modal **Konfigurasi Supabase** langsung di dalam aplikasi.
 
-## Teknologi yang Digunakan
-
-- React Native
-- Expo
-- Expo Router
-- TypeScript
-- React Native Safe Area Context
-
-## Struktur Project
-
-```text
-mobileSpecTive/
-├── app.json
-├── package.json
-├── tsconfig.json
-├── assets/
-├── components/
-│   ├── laptopData.ts
-│   ├── laptopLogic.ts
-│   ├── laptopStyles.ts
-│   └── laptopUtils.ts
-├── src/
-│   └── app/
-│       ├── _layout.tsx
-│       ├── index.tsx
-│       ├── recomendations.tsx
-│       ├── tips.tsx
-│       └── detail/
-│           └── [id].tsx
-└── README.md
-```
-
-## Persiapan Awal
-
-Pastikan perangkat Anda sudah memiliki Node.js dan Expo CLI siap digunakan.
+## Menjalankan di Expo Go
 
 ```bash
-npm install
-```
-
-## Menjalankan Aplikasi
-
-Untuk menjalankan aplikasi di mode development:
-
-```bash
+cd "C:\Users\Reyhan Aditya\.gemini\antigravity\scratch\lapify-app"
 npx expo start
 ```
 
-Jika ingin langsung membuka di emulator/device:
+Lalu scan QR code menggunakan aplikasi **Expo Go** di Android/iOS (pastikan HP & komputer berada di jaringan Wi-Fi yang sama, atau gunakan `npx expo start --tunnel`).
 
-```bash
-npx expo start --android
-npx expo start --ios
-```
+## Integrasi Database Supabase
 
-Untuk membuka versi web:
-
-```bash
-npm run web
-```
-
-## Catatan
-
-- Project ini masih bersifat draft dan bisa mengalami perubahan layout, struktur, maupun fitur.
-- Beberapa bagian masih mungkin dikembangkan lebih lanjut sesuai kebutuhan proyek.
-- README ini dibuat sebagai dokumentasi awal agar proyek lebih mudah dipahami saat dikerjakan.
-
-## Roadmap Sementara
-
-Berikut beberapa hal yang kemungkinan akan dikembangkan ke depan:
-
-- menambahkan fitur filter yang lebih detail
-- memperbaiki navigasi antar halaman
-- menambah data laptop yang lebih lengkap
-- menambahkan nilai rekomendasi berdasarkan kebutuhan pengguna
-- meningkatkan desain UI/UX agar lebih modern dan konsisten
-
-## Kontribusi
-
-Project ini masih dalam tahap pengembangan. Jika Anda ingin melanjutkan pengembangan, silakan fork atau clone repositori ini lalu bantu lanjutkan fitur-fitur yang masih belum final.
-
-## Lisensi
-
-Proyek ini menggunakan lisensi yang tersedia di file LICENSE.
+1. Buka [Supabase Dashboard](https://supabase.com) dan buat/pilih proyek Anda.
+2. Masuk ke **SQL Editor**, lalu jalankan isi file `supabase/setup_all.sql` (atau jalankan `supabase/schema.sql` lalu `supabase/seed.sql`).
+3. Salin `.env.example` menjadi `.env` dan isi:
+   ```env
+   EXPO_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+   ```
+   *Alternatif:* Anda juga dapat memasukkan URL & Anon Key langsung di dalam aplikasi lewat tab **Profil → Konfigurasi**.
+4. Jika `.env` belum diisi atau perangkat sedang offline, aplikasi otomatis berjalan menggunakan cache lokal (`AsyncStorage`) & data awal tanpa crash.
