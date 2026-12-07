@@ -3,7 +3,7 @@
 # dependencies
 node_modules/
 .env
-.temp/
+supabase/.temp/
 
 # Expo
 .expo/
