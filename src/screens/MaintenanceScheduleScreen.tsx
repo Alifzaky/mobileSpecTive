@@ -8,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -18,6 +19,7 @@ import { Icon } from '../components/Icon';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/tokens';
 import type { MaintenanceTask } from '../types/lapify';
+import type { MaintenanceRepeatMode } from '../services/maintenanceNotificationStore';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -35,7 +37,11 @@ interface MaintenanceScheduleScreenProps {
   deviceName: string;
   hapticsEnabled?: boolean;
   onClose: () => void;
-  onScheduleCreated: (task: MaintenanceTask, notificationId: string) => void;
+  onScheduleCreated: (
+    task: MaintenanceTask,
+    notificationId: string,
+    repeatMode: MaintenanceRepeatMode,
+  ) => Promise<void> | void;
 }
 
 function pad2(num: number): string {
@@ -71,6 +77,7 @@ export function MaintenanceScheduleScreen({
   const [minuteStr, setMinuteStr] = useState(() => pad2(new Date().getMinutes()));
   const [secondStr, setSecondStr] = useState(() => pad2(new Date().getSeconds()));
   const [isScheduling, setIsScheduling] = useState(false);
+  const [repeatDaily, setRepeatDaily] = useState(false);
 
   const checkPermission = useCallback(async () => {
     try {
@@ -140,25 +147,52 @@ export function MaintenanceScheduleScreen({
     }
   };
 
-  const parseTargetDate = (): Date | null => {
-    const dateParts = dateStr.trim().split('-').map(Number);
-    if (dateParts.length !== 3 || dateParts.some(Number.isNaN)) return null;
-
-    const [year, month, day] = dateParts;
+  const parseTargetDate = (daily: boolean): Date | null => {
     const hour = Number(hourStr);
     const minute = Number(minuteStr);
-    const second = Number(secondStr);
+    const second = daily ? 0 : Number(secondStr);
 
     if (
-      Number.isNaN(hour) || hour < 0 || hour > 23 ||
-      Number.isNaN(minute) || minute < 0 || minute > 59 ||
-      Number.isNaN(second) || second < 0 || second > 59
+      !Number.isInteger(hour) || hour < 0 || hour > 23 ||
+      !Number.isInteger(minute) || minute < 0 || minute > 59 ||
+      !Number.isInteger(second) || second < 0 || second > 59
     ) {
       return null;
     }
 
+    if (daily) {
+      const now = new Date();
+      return new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        hour,
+        minute,
+        0,
+        0,
+      );
+    }
+
+    const dateParts = dateStr.trim().split('-').map(Number);
+
+    if (
+      dateParts.length !== 3 ||
+      dateParts.some((part) => !Number.isInteger(part))
+    ) {
+      return null;
+    }
+
+    const [year, month, day] = dateParts;
     const parsed = new Date(year, month - 1, day, hour, minute, second, 0);
-    if (Number.isNaN(parsed.getTime())) return null;
+
+    if (
+      parsed.getFullYear() !== year ||
+      parsed.getMonth() !== month - 1 ||
+      parsed.getDate() !== day
+    ) {
+      return null;
+    }
+
     return parsed;
   };
 
@@ -166,22 +200,36 @@ export function MaintenanceScheduleScreen({
     if (isScheduling) return;
 
     const cleanTitle = taskTitle.trim();
+
     if (!cleanTitle) {
-      Alert.alert('Judul Kosong', 'Masukkan nama jadwal perawatan terlebih dahulu.');
+      Alert.alert(
+        'Judul Kosong',
+        'Masukkan nama jadwal perawatan terlebih dahulu.',
+      );
       return;
     }
 
-    const targetDate = parseTargetDate();
+    if (!permission?.granted) {
+      Alert.alert(
+        'Izin Belum Diberikan',
+        'Aktifkan izin notifikasi Spective terlebih dahulu.',
+      );
+      return;
+    }
+
+    const targetDate = parseTargetDate(repeatDaily);
+
     if (!targetDate) {
       Alert.alert(
         'Format Waktu Tidak Valid',
-        'Pastikan tanggal (YYYY-MM-DD), jam (00-23), menit (00-59), dan detik (00-59) benar.',
+        'Periksa kembali tanggal, jam, menit, dan detik.',
       );
       return;
     }
 
     const diffMs = targetDate.getTime() - Date.now();
-    if (diffMs <= 1000) {
+
+    if (!repeatDaily && diffMs <= 1000) {
       Alert.alert(
         'Waktu Sudah Terlewat',
         'Pilih waktu minimal beberapa detik ke depan dari sekarang.',
@@ -190,47 +238,89 @@ export function MaintenanceScheduleScreen({
     }
 
     setIsScheduling(true);
+    let scheduledNotificationId: string | null = null;
+
     try {
+      const taskId = `local-task-${Date.now()}`;
+      const repeatMode: MaintenanceRepeatMode = repeatDaily ? 'daily' : 'once';
+
       const notificationId = await Notifications.scheduleNotificationAsync({
         content: {
           title: `Waktunya Perawatan: ${deviceName}`,
-          body: `${cleanTitle} (${formatTimeDisplay(targetDate)})`,
+          body: repeatDaily
+            ? `${cleanTitle}. Pengingat harian pukul ${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}.`
+            : `${cleanTitle} (${formatTimeDisplay(targetDate)})`,
           sound: 'default',
-          data: { deviceId },
+          data: {
+            screen: 'Laptopku',
+            deviceId,
+            taskId,
+            notificationType: 'maintenance',
+          },
         },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: targetDate,
-          channelId: MAINTENANCE_CHANNEL_ID,
-        },
+        trigger: repeatDaily
+          ? {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: targetDate.getHours(),
+              minute: targetDate.getMinutes(),
+              channelId: MAINTENANCE_CHANNEL_ID,
+            }
+          : diffMs <= 60_000
+            ? {
+                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+                seconds: Math.max(1, Math.ceil(diffMs / 1000)),
+                channelId: MAINTENANCE_CHANNEL_ID,
+              }
+            : {
+                type: Notifications.SchedulableTriggerInputTypes.DATE,
+                date: targetDate,
+                channelId: MAINTENANCE_CHANNEL_ID,
+              },
       });
 
+      scheduledNotificationId = notificationId;
+
       const newTask: MaintenanceTask = {
-          id: `local-task-${Date.now()}`,
-          deviceId,
-          title: cleanTitle,
-          subtitle: `Notifikasi: ${formatTimeDisplay(targetDate)}`,
-          completed: false,
-          statusBadge: `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}:${pad2(targetDate.getSeconds())}`,
-          intervalMonths: 0
+        id: taskId,
+        deviceId,
+        title: cleanTitle,
+        subtitle: repeatDaily
+          ? `Pengingat harian • ${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}`
+          : `Notifikasi: ${formatTimeDisplay(targetDate)}`,
+        statusBadge: repeatDaily
+          ? 'Harian'
+          : `${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}:${pad2(targetDate.getSeconds())}`,
+        completed: false,
+        completedAt: null,
+        intervalMonths: 0,
       };
 
+      await onScheduleCreated(newTask, notificationId, repeatMode);
+
       if (hapticsEnabled) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success,
+        ).catch(() => {});
       }
 
-      const secondsLeft = Math.round(diffMs / 1000);
-      Alert.alert(
-        'Jadwal Notifikasi Aktif',
-        `Pengingat "${cleanTitle}" akan muncul dalam ±${secondsLeft} detik.`,
-      );
+      const successMessage = repeatDaily
+        ? `Pengingat "${cleanTitle}" akan muncul setiap hari pukul ${pad2(targetDate.getHours())}:${pad2(targetDate.getMinutes())}.`
+        : `Pengingat "${cleanTitle}" akan muncul dalam ±${Math.round(diffMs / 1000)} detik.`;
 
-      onScheduleCreated(newTask, notificationId);
+      Alert.alert('Jadwal Notifikasi Aktif', successMessage);
       onClose();
-    } catch {
+    } catch (error) {
+      console.error('Gagal menjadwalkan notifikasi:', error);
+
+      if (scheduledNotificationId) {
+        await Notifications.cancelScheduledNotificationAsync(
+          scheduledNotificationId,
+        ).catch(() => {});
+      }
+
       Alert.alert(
         'Gagal Menjadwalkan',
-        'Pastikan izin notifikasi aktif, lalu coba kembali.',
+        'Pastikan izin notifikasi aktif dan penyimpanan perangkat tersedia, lalu coba kembali.',
       );
     } finally {
       setIsScheduling(false);
@@ -373,26 +463,65 @@ export function MaintenanceScheduleScreen({
               ))}
             </View>
 
-            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Tanggal (YYYY-MM-DD)
-            </Text>
-            <TextInput
-              value={dateStr}
-              onChangeText={setDateStr}
-              placeholder="2026-12-07"
-              placeholderTextColor={colors.textEyebrow}
+            <View
               style={[
-                styles.textInput,
+                styles.repeatOption,
                 {
-                  backgroundColor: colors.surfaceInput,
+                  backgroundColor: colors.surfaceMuted,
                   borderColor: colors.border,
-                  color: colors.textPrimary,
                 },
               ]}
-            />
+            >
+              <View style={styles.repeatCopy}>
+                <Text style={[styles.repeatTitle, { color: colors.textPrimary }]}>
+                  Ulangi setiap hari
+                </Text>
+                <Text
+                  style={[
+                    styles.repeatDescription,
+                    { color: colors.textMuted },
+                  ]}
+                >
+                  Aktifkan untuk mengirim pengingat setiap hari pada jam dan menit yang sama.
+                </Text>
+              </View>
+              <Switch
+                value={repeatDaily}
+                onValueChange={setRepeatDaily}
+                trackColor={{
+                  false: colors.border,
+                  true: colors.accent,
+                }}
+                thumbColor="#ffffff"
+              />
+            </View>
+
+            {!repeatDaily ? (
+              <>
+                <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
+                  Tanggal (YYYY-MM-DD)
+                </Text>
+                <TextInput
+                  value={dateStr}
+                  onChangeText={setDateStr}
+                  placeholder="2026-12-21"
+                  placeholderTextColor={colors.textEyebrow}
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: colors.surfaceInput,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                    },
+                  ]}
+                />
+              </>
+            ) : null}
 
             <Text style={[styles.inputLabel, { color: colors.textMuted }]}>
-              Waktu Akurat (Jam : Menit : Detik)
+              {repeatDaily
+                ? 'Waktu Pengingat Harian (Jam : Menit)'
+                : 'Waktu Akurat (Jam : Menit : Detik)'}
             </Text>
             <View style={styles.timeRow}>
               <View style={styles.timeCol}>
@@ -437,27 +566,30 @@ export function MaintenanceScheduleScreen({
                 <Text style={[styles.timeUnit, { color: colors.textEyebrow }]}>MENIT</Text>
               </View>
 
-              <Text style={[styles.timeColon, { color: colors.textPrimary }]}>:</Text>
-
-              <View style={styles.timeCol}>
-                <TextInput
-                  value={secondStr}
-                  onChangeText={setSecondStr}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  placeholder="SS"
-                  placeholderTextColor={colors.textEyebrow}
-                  style={[
-                    styles.timeInput,
-                    {
-                      backgroundColor: colors.surfaceInput,
-                      borderColor: colors.borderAccent,
-                      color: colors.accent,
-                    },
-                  ]}
-                />
-                <Text style={[styles.timeUnit, { color: colors.accent }]}>DETIK</Text>
-              </View>
+              {!repeatDaily ? (
+                <>
+                  <Text style={[styles.timeColon, { color: colors.textPrimary }]}>:</Text>
+                  <View style={styles.timeCol}>
+                    <TextInput
+                      value={secondStr}
+                      onChangeText={setSecondStr}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      placeholder="SS"
+                      placeholderTextColor={colors.textEyebrow}
+                      style={[
+                        styles.timeInput,
+                        {
+                          backgroundColor: colors.surfaceInput,
+                          borderColor: colors.borderAccent,
+                          color: colors.accent,
+                        },
+                      ]}
+                    />
+                    <Text style={[styles.timeUnit, { color: colors.accent }]}>DETIK</Text>
+                  </View>
+                </>
+              ) : null}
             </View>
           </View>
 
@@ -636,6 +768,29 @@ const styles = StyleSheet.create({
   presetChipText: {
     fontFamily: fonts.bold,
     fontSize: 11.5,
+  },
+  repeatOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  repeatCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  repeatTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+  },
+  repeatDescription: {
+    fontFamily: fonts.regular,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
   timeRow: {
     flexDirection: 'row',

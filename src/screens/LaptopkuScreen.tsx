@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -8,11 +8,18 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as Notifications from 'expo-notifications';
 import { Icon } from '../components/Icon';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { formatDateParts, formatRupiah } from '../data/seedData';
 import { useTheme } from '../theme/ThemeContext';
+import {
+  cancelScheduledMaintenanceNotification,
+  deleteScheduledMaintenanceTask,
+  loadScheduledMaintenanceTasks,
+  saveScheduledMaintenanceTask,
+  updateScheduledMaintenanceTask,
+  type MaintenanceRepeatMode,
+} from '../services/maintenanceNotificationStore';
 import { fonts } from '../theme/tokens';
 import type {
   MaintenanceTask,
@@ -52,7 +59,30 @@ export function LaptopkuScreen({
   const { colors, shadows } = useTheme();
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
   const [localTasks, setLocalTasks] = useState<MaintenanceTask[]>([]);
-  const [notificationIds, setNotificationIds] = useState<Record<string, string>>({});
+  const [localTasksLoaded, setLocalTasksLoaded] = useState(false);
+
+  useEffect(() => {
+    let isActive = true;
+
+    loadScheduledMaintenanceTasks()
+      .then((savedTasks) => {
+        if (isActive) {
+          setLocalTasks(savedTasks);
+        }
+      })
+      .catch((error) => {
+        console.error('Gagal memuat jadwal perawatan lokal:', error);
+      })
+      .finally(() => {
+        if (isActive) {
+          setLocalTasksLoaded(true);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
 
   if (isScheduleOpen) {
     return (
@@ -61,9 +91,12 @@ export function LaptopkuScreen({
         deviceName={activeDevice.model}
         hapticsEnabled={hapticsEnabled}
         onClose={() => setIsScheduleOpen(false)}
-        onScheduleCreated={(newTask, notifId) => {
-          setLocalTasks((prev) => [newTask, ...prev]);
-          setNotificationIds((prev) => ({ ...prev, [newTask.id]: notifId }));
+        onScheduleCreated={async (newTask, notifId, repeatMode) => {
+          await saveScheduledMaintenanceTask(newTask, notifId, repeatMode);
+          setLocalTasks((prev) => [
+            newTask,
+            ...prev.filter((task) => task.id !== newTask.id),
+          ]);
           onAddTask?.(newTask);
         }}
       />
@@ -80,18 +113,41 @@ export function LaptopkuScreen({
       Haptics.selectionAsync().catch(() => {});
     }
 
-    const isLocal = localTasks.some((t) => t.id === id);
-    if (isLocal) {
-      const target = localTasks.find((t) => t.id === id);
-      const willComplete = target ? !target.completed : true;
-      setLocalTasks((prev) =>
-        prev.map((item) =>
-          item.id === id ? { ...item, completed: !item.completed } : item,
-        ),
-      );
-      if (willComplete && notificationIds[id]) {
-        await Notifications.cancelScheduledNotificationAsync(notificationIds[id]).catch(() => {});
+    const target = localTasks.find((task) => task.id === id);
+
+    if (target) {
+      const willComplete = !target.completed;
+
+      try {
+        if (willComplete) {
+          await cancelScheduledMaintenanceNotification(id);
+        }
+
+        const updatedTask: MaintenanceTask = {
+          ...target,
+          completed: willComplete,
+          completedAt: willComplete ? new Date().toISOString() : null,
+        };
+
+        await updateScheduledMaintenanceTask(updatedTask);
+        setLocalTasks((prev) =>
+          prev.map((task) => (task.id === id ? updatedTask : task)),
+        );
+
+        if (!willComplete) {
+          Alert.alert(
+            'Jadwal Dibuka Kembali',
+            'Status tugas kembali aktif, tetapi notifikasi yang sudah dibatalkan tidak otomatis dijadwalkan ulang. Buat jadwal baru untuk mengaktifkan pengingat kembali.',
+          );
+        }
+      } catch (error) {
+        console.error('Gagal memperbarui jadwal lokal:', error);
+        Alert.alert(
+          'Gagal Memperbarui Jadwal',
+          'Perubahan tidak dapat disimpan. Silakan coba kembali.',
+        );
       }
+
       return;
     }
 
@@ -108,13 +164,23 @@ export function LaptopkuScreen({
           text: 'Hapus',
           style: 'destructive',
           onPress: async () => {
-            if (notificationIds[task.id]) {
-              await Notifications.cancelScheduledNotificationAsync(
-                notificationIds[task.id],
-              ).catch(() => {});
-            }
-            if (localTasks.some((t) => t.id === task.id)) {
-              setLocalTasks((prev) => prev.filter((t) => t.id !== task.id));
+            const isLocalTask = localTasks.some(
+              (item) => item.id === task.id,
+            );
+
+            if (isLocalTask) {
+              try {
+                await deleteScheduledMaintenanceTask(task.id);
+                setLocalTasks((prev) =>
+                  prev.filter((item) => item.id !== task.id),
+                );
+              } catch (error) {
+                console.error('Gagal menghapus jadwal lokal:', error);
+                Alert.alert(
+                  'Gagal Menghapus Jadwal',
+                  'Notifikasi belum berhasil dibatalkan. Silakan coba kembali.',
+                );
+              }
             } else {
               onDeleteTask(task.id);
             }
@@ -377,11 +443,13 @@ export function LaptopkuScreen({
           </Text>
           <Pressable
             onPress={() => setIsScheduleOpen(true)}
+            disabled={!localTasksLoaded}
             style={[
               styles.addMiniBtn,
               {
                 backgroundColor: colors.accentSoftBg,
                 borderColor: colors.borderAccent,
+                opacity: localTasksLoaded ? 1 : 0.45,
               },
             ]}
           >

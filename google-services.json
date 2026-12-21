@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "723042441593",
+    "project_id": "demospectivemodul6",
+    "storage_bucket": "demospectivemodul6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723042441593:android:bf4b0ebc9a003173cff7a8",
+        "android_client_info": {
+          "package_name": "com.mobile.spective"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCM7rascLPshx_RxmAoPA7K_H_m_s0McS8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

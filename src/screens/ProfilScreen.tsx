@@ -13,6 +13,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Icon } from '../components/Icon';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
+import { PushTokenCard } from '../components/PushTokenCard';
 import { formatRupiah } from '../data/seedData';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/tokens';
@@ -343,6 +344,12 @@ export function ProfilScreen({
           })}
         </View>
       </View>
+
+      {/* Expo Push Notification */}
+      <Text style={[styles.sectionEyebrow, { color: colors.textEyebrow }]}>
+        NOTIFIKASI PERANGKAT
+      </Text>
+      <PushTokenCard />
 
       {/* Supabase Database Integration */}
       <Text style={[styles.sectionEyebrow, { color: colors.textEyebrow }]}>

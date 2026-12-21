@@ -41,3 +41,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+demospectivemodul6-firebase-adminsdk-fbsvc-be80f5354e.json
+google-services.json
+*firebase-adminsdk*.json

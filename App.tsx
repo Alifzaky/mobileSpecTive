@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Notifications from 'expo-notifications';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -76,6 +77,54 @@ import type {
   UserProfile,
 } from './src/types/lapify';
 
+// Mengatur perilaku notifikasi ketika aplikasi sedang berada di foreground.
+// Handler harus didaftarkan pada scope module agar berlaku secara global.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+/**
+ * Mengubah nilai screen dari payload push menjadi tab internal Spective.
+ * Jika payload tidak dikenal/kosong, pengguna diarahkan ke tab Eksplorasi.
+ */
+function getDestinationFromNotification(
+  data: Record<string, unknown> | undefined,
+): NavTab {
+  const requestedScreen = data?.screen;
+
+  if (typeof requestedScreen !== 'string') {
+    return 'Eksplorasi';
+  }
+
+  const normalizedScreen = requestedScreen
+    .trim()
+    .replace(/^\/+/, '')
+    .toLowerCase();
+
+  switch (normalizedScreen) {
+    case 'laptopku':
+    case 'my-laptop':
+    case 'my_laptop':
+      return 'Laptopku';
+    case 'diagnosa':
+    case 'diagnosis':
+      return 'Diagnosa';
+    case 'profil':
+    case 'profile':
+      return 'Profil';
+    case 'eksplorasi':
+    case 'explore':
+    case 'home':
+    default:
+      return 'Eksplorasi';
+  }
+}
+
 function LapifyAppShell({
   appState,
   setAppState,
@@ -115,6 +164,47 @@ function LapifyAppShell({
   const [showSupabaseConfig, setShowSupabaseConfig] = useState(false);
 
   const clientId = appState.profile.clientId;
+
+  // Notification lifecycle: received (foreground), response (tap), dan cold-start.
+  useEffect(() => {
+    // Dipanggil saat notifikasi tiba ketika aplikasi sedang terbuka.
+    const receivedSubscription =
+      Notifications.addNotificationReceivedListener((notification) => {
+        const data = notification.request.content.data;
+        console.log('[Spective] Notifikasi diterima:', data);
+      });
+
+    // Dipanggil saat pengguna mengetuk notifikasi dari system tray.
+    const responseSubscription =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        const data = response.notification.request.content.data;
+        const destination = getDestinationFromNotification(data);
+        setActiveNav(destination);
+        setShowNotifications(false);
+        setShowCameraDiagnosis(false);
+      });
+
+    // Menangani notifikasi yang menjadi penyebab aplikasi dibuka (cold-start).
+    Notifications.getLastNotificationResponseAsync()
+      .then((lastResponse) => {
+        if (!lastResponse) return;
+
+        const data = lastResponse.notification.request.content.data;
+        const destination = getDestinationFromNotification(data);
+        setActiveNav(destination);
+        setShowNotifications(false);
+        setShowCameraDiagnosis(false);
+      })
+      .catch((error) => {
+        console.warn('[Spective] Gagal membaca notifikasi saat cold-start:', error);
+      });
+
+    // Bersihkan listener saat komponen dilepas agar tidak terjadi memory leak.
+    return () => {
+      receivedSubscription.remove();
+      responseSubscription.remove();
+    };
+  }, []);
 
   const activeDevice = useMemo<UserDevice>(() => {
     return (
