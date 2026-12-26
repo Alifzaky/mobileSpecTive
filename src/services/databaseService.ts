@@ -2,14 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   INITIAL_BOOKMARKED_IDS,
   INITIAL_COMPARED_IDS,
-  SEED_DEVICES,
   SEED_DIAGNOSIS_CATALOG,
   SEED_DIAGNOSIS_HISTORY,
   SEED_LAPTOPS,
-  SEED_MAINTENANCE_TASKS,
-  SEED_NOTIFICATIONS,
-  SEED_SERVICE_LOGS,
   createInitialProfile,
+  createScopedSeedWorkspace,
+  type ProfileSeedOverrides,
 } from '../data/seedData';
 import type {
   AppNotification,
@@ -29,8 +27,16 @@ import type {
 import { getSupabaseClient } from './supabaseClient';
 
 const CLIENT_ID_STORAGE_KEY = '@spective/client_id_v1';
-const APP_CACHE_STORAGE_KEY = '@spective/app_cache_v1';
-const REMOTE_SEEDED_KEY = '@spective/remote_seeded_v1';
+const APP_CACHE_STORAGE_PREFIX = '@spective/app_cache_v1';
+const REMOTE_SEEDED_PREFIX = '@spective/remote_seeded_v1';
+
+function getCacheStorageKey(clientId: string): string {
+  return `${APP_CACHE_STORAGE_PREFIX}:${clientId}`;
+}
+
+function getRemoteSeededKey(clientId: string): string {
+  return `${REMOTE_SEEDED_PREFIX}:${clientId}`;
+}
 
 export interface AppDatabaseState {
   profile: UserProfile;
@@ -65,32 +71,47 @@ export async function getOrCreateClientId(): Promise<string> {
   }
 }
 
-export function createSeedState(clientId: string): AppDatabaseState {
+export function createSeedState(
+  clientId: string,
+  profileOverrides?: ProfileSeedOverrides,
+): AppDatabaseState {
+  const scoped = createScopedSeedWorkspace(clientId);
   return {
-    profile: createInitialProfile(clientId),
+    profile: createInitialProfile(clientId, profileOverrides),
     laptops: SEED_LAPTOPS,
     diagnosisCatalog: SEED_DIAGNOSIS_CATALOG,
     bookmarkedIds: INITIAL_BOOKMARKED_IDS,
     comparedIds: INITIAL_COMPARED_IDS,
-    devices: SEED_DEVICES,
-    tasks: SEED_MAINTENANCE_TASKS,
-    serviceLogs: SEED_SERVICE_LOGS,
+    devices: scoped.devices,
+    tasks: scoped.tasks,
+    serviceLogs: scoped.serviceLogs,
     diagnosisHistory: SEED_DIAGNOSIS_HISTORY,
-    notifications: SEED_NOTIFICATIONS,
+    notifications: scoped.notifications,
   };
 }
 
 export async function loadLocalCache(
   clientId: string,
+  profileOverrides?: ProfileSeedOverrides,
 ): Promise<AppDatabaseState> {
-  const fallback = createSeedState(clientId);
+  const fallback = createSeedState(clientId, profileOverrides);
   try {
-    const raw = await AsyncStorage.getItem(APP_CACHE_STORAGE_KEY);
+    const raw = await AsyncStorage.getItem(getCacheStorageKey(clientId));
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<AppDatabaseState>;
+    const parsedProfile = parsed.profile;
     return {
-      profile: parsed.profile
-        ? { ...fallback.profile, ...parsed.profile, clientId }
+      profile: parsedProfile
+        ? {
+            ...fallback.profile,
+            ...parsedProfile,
+            clientId,
+            authUserId:
+              parsedProfile.authUserId ?? profileOverrides?.authUserId ?? null,
+            fullName:
+              parsedProfile.fullName?.trim() || fallback.profile.fullName,
+            email: parsedProfile.email?.trim() || fallback.profile.email,
+          }
         : fallback.profile,
       laptops: parsed.laptops?.length ? parsed.laptops : fallback.laptops,
       diagnosisCatalog: parsed.diagnosisCatalog?.length
@@ -111,7 +132,10 @@ export async function loadLocalCache(
 
 export async function saveLocalCache(state: AppDatabaseState): Promise<void> {
   try {
-    await AsyncStorage.setItem(APP_CACHE_STORAGE_KEY, JSON.stringify(state));
+    await AsyncStorage.setItem(
+      getCacheStorageKey(state.profile.clientId),
+      JSON.stringify(state),
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -161,6 +185,7 @@ interface DbDiagnosisRow {
 
 interface DbProfileRow {
   client_id: string;
+  auth_user_id?: string | null;
   full_name: string;
   email: string;
   theme_mode: UserProfile['themeMode'];
@@ -392,8 +417,9 @@ export async function syncWithSupabase(
       const p = profileRes.data as DbProfileRow;
       profile = {
         clientId: p.client_id,
-        fullName: p.full_name,
-        email: p.email,
+        authUserId: p.auth_user_id ?? currentLocal.profile.authUserId ?? null,
+        fullName: p.full_name?.trim() || currentLocal.profile.fullName,
+        email: p.email?.trim() || currentLocal.profile.email,
         themeMode: p.theme_mode,
         preferredCategory: p.preferred_category,
         budgetTier: p.budget_tier,
@@ -408,7 +434,8 @@ export async function syncWithSupabase(
     }
 
     const remoteSaved = (savedRes.data as DbSavedLaptopRow[] | null) ?? [];
-    const alreadySeededRemote = await AsyncStorage.getItem(REMOTE_SEEDED_KEY);
+    const seededStorageKey = getRemoteSeededKey(clientId);
+    const alreadySeededRemote = await AsyncStorage.getItem(seededStorageKey);
     const remoteDevices = (devicesRes.data as DbDeviceRow[] | null) ?? [];
 
     let bookmarkedIds = currentLocal.bookmarkedIds;
@@ -420,7 +447,7 @@ export async function syncWithSupabase(
 
     if (remoteDevices.length === 0 && !alreadySeededRemote) {
       await seedUserWorkspaceToSupabase(currentLocal);
-      await AsyncStorage.setItem(REMOTE_SEEDED_KEY, '1');
+      await AsyncStorage.setItem(seededStorageKey, '1');
     } else {
       if (remoteSaved.length > 0) {
         bookmarkedIds = remoteSaved
@@ -631,6 +658,7 @@ export async function pushProfileToSupabase(
   if (!client) return false;
   const { error } = await client.from('user_profiles').upsert({
     client_id: profile.clientId,
+    auth_user_id: profile.authUserId ?? null,
     full_name: profile.fullName,
     email: profile.email,
     theme_mode: profile.themeMode,
@@ -800,10 +828,12 @@ export async function pushNotificationsReadToSupabase(
 
 export async function resetWorkspaceInSupabase(
   clientId: string,
+  profileOverrides?: ProfileSeedOverrides,
 ): Promise<AppDatabaseState> {
-  const fresh = createSeedState(clientId);
+  const fresh = createSeedState(clientId, profileOverrides);
   await saveLocalCache(fresh);
-  await AsyncStorage.removeItem(REMOTE_SEEDED_KEY);
+  const seededStorageKey = getRemoteSeededKey(clientId);
+  await AsyncStorage.removeItem(seededStorageKey);
 
   const { client } = await getSupabaseClient();
   if (client) {
@@ -816,7 +846,7 @@ export async function resetWorkspaceInSupabase(
       client.from('user_devices').delete().eq('client_id', clientId),
     ]);
     await seedUserWorkspaceToSupabase(fresh);
-    await AsyncStorage.setItem(REMOTE_SEEDED_KEY, '1');
+    await AsyncStorage.setItem(seededStorageKey, '1');
   }
   return fresh;
 }

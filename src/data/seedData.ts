@@ -306,10 +306,22 @@ export const SEED_DIAGNOSIS_CATALOG: DiagnosisCatalogItem[] = [
   },
 ];
 
-export const createInitialProfile = (clientId: string): UserProfile => ({
+export interface ProfileSeedOverrides {
+  authUserId?: string | null;
+  fullName?: string;
+  email?: string;
+}
+
+export const createInitialProfile = (
+  clientId: string,
+  overrides?: ProfileSeedOverrides,
+): UserProfile => ({
   clientId,
-  fullName: 'Reyhan Aditya',
-  email: 'reyhan@spective.id',
+  authUserId: overrides?.authUserId ?? null,
+  fullName:
+    overrides?.fullName?.trim() ||
+    (overrides ? 'Pengguna Spective' : 'Reyhan Aditya'),
+  email: overrides?.email?.trim() || (overrides ? '' : 'reyhan@spective.id'),
   themeMode: 'dark',
   preferredCategory: 'Coding',
   budgetTier: '10-15jt',
@@ -411,6 +423,40 @@ export const INITIAL_COMPARED_IDS = [
 ];
 
 export const INITIAL_BOOKMARKED_IDS = ['asus-zenbook-14-oled'];
+
+export function createScopedSeedWorkspace(clientId: string): {
+  devices: UserDevice[];
+  tasks: MaintenanceTask[];
+  serviceLogs: ServiceLog[];
+  notifications: AppNotification[];
+} {
+  const prefix = clientId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12);
+  const scopeId = (id: string) => (prefix ? `${prefix}-${id}` : id);
+
+  const devices = SEED_DEVICES.map((device) => ({
+    ...device,
+    id: scopeId(device.id),
+  }));
+
+  const tasks = SEED_MAINTENANCE_TASKS.map((task) => ({
+    ...task,
+    id: scopeId(task.id),
+    deviceId: scopeId(task.deviceId),
+  }));
+
+  const serviceLogs = SEED_SERVICE_LOGS.map((log) => ({
+    ...log,
+    id: scopeId(log.id),
+    deviceId: scopeId(log.deviceId),
+  }));
+
+  const notifications = SEED_NOTIFICATIONS.map((notif) => ({
+    ...notif,
+    id: scopeId(notif.id),
+  }));
+
+  return { devices, tasks, serviceLogs, notifications };
+}
 
 export function formatRupiah(amount: number): string {
   const rounded = Math.round(amount);

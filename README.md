@@ -41,3 +41,10 @@ Lalu scan QR code menggunakan aplikasi **Expo Go** di Android/iOS (pastikan HP &
    ```
    *Alternatif:* Anda juga dapat memasukkan URL & Anon Key langsung di dalam aplikasi lewat tab **Profil → Konfigurasi**.
 4. Jika `.env` belum diisi atau perangkat sedang offline, aplikasi otomatis berjalan menggunakan cache lokal (`AsyncStorage`) & data awal tanpa crash.
+
+## Autentikasi
+
+- Aplikasi menampilkan form **Masuk/Daftar** sebelum membuka fitur utama. Pendaftaran menggunakan email, kata sandi (minimal 6 karakter), dan nama panggilan sebagai metadata Supabase.
+- Supabase dapat meminta konfirmasi email sebelum pengguna bisa masuk, sesuai pengaturan Authentication pada proyek Supabase.
+- Sesi dipulihkan otomatis saat aplikasi dibuka kembali. Di Android/iOS, token sesi disimpan melalui `expo-secure-store`; logout tersedia di tab **Profil**.
+- Jika koneksi belum diatur, pilih **Atur Koneksi Supabase** dari layar autentikasi atau isi variabel `.env` di atas.

@@ -8,6 +8,7 @@ export type LaptopCategory = 'Semua' | 'Coding' | 'Gaming' | 'Desain' | 'Kuliah'
 export type AccentVariant = 'blue' | 'purple' | 'emerald' | 'amber';
 
 export type IconName =
+  | 'arrow-left'
   | 'battery'
   | 'camera'
   | 'bell'
@@ -24,6 +25,7 @@ export type IconName =
   | 'hourglass'
   | 'keyboard'
   | 'laptop'
+  | 'logout'
   | 'monitor'
   | 'moon'
   | 'plus'
@@ -69,6 +71,7 @@ export interface QuizAnswers {
 
 export interface UserProfile {
   clientId: string;
+  authUserId?: string | null;
   fullName: string;
   email: string;
   themeMode: ThemePreference;

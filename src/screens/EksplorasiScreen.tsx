@@ -21,6 +21,8 @@ import type {
   QuizAnswers,
 } from '../types/lapify';
 
+const PREVIEW_LIMIT = 4;
+
 const FILTERS: LaptopCategory[] = [
   'Semua',
   'Coding',
@@ -44,6 +46,7 @@ interface EksplorasiScreenProps {
   onOpenNotifications: () => void;
   onOpenQuiz: () => void;
   onOpenCompare: () => void;
+  onOpenAllLaptops: (initialSearch?: string) => void;
   onSelectLaptop: (laptop: LaptopSpec & { computedMatch: number }) => void;
 }
 
@@ -62,6 +65,7 @@ export function EksplorasiScreen({
   onOpenNotifications,
   onOpenQuiz,
   onOpenCompare,
+  onOpenAllLaptops,
   onSelectLaptop,
 }: EksplorasiScreenProps) {
   const { colors, shadows } = useTheme();
@@ -99,6 +103,12 @@ export function EksplorasiScreen({
       );
     });
   }, [scoredLaptops, activeFilter, searchQuery]);
+
+  const visibleLaptops = useMemo(
+    () => filteredLaptops.slice(0, PREVIEW_LIMIT),
+    [filteredLaptops],
+  );
+  const remainingCount = Math.max(0, filteredLaptops.length - visibleLaptops.length);
 
   const handleFilterPress = (filter: LaptopCategory) => {
     if (hapticsEnabled) {
@@ -355,13 +365,21 @@ export function EksplorasiScreen({
             ]}
           >
             <Text style={[styles.resetBtnText, { color: colors.accent }]}>
-              Tampilkan Semua Laptop
+              Reset Filter ke Semua
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => onOpenAllLaptops()}
+            style={styles.emptyCatalogLink}
+          >
+            <Text style={[styles.emptyCatalogText, { color: colors.textMuted }]}>
+              Buka Tampilkan Semua ({scoredLaptops.length} laptop)
             </Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.laptopList}>
-          {filteredLaptops.map((laptop) => {
+          {visibleLaptops.map((laptop) => {
             const isCompared = comparedIds.includes(laptop.id);
             const isBookmarked = bookmarkedIds.includes(laptop.id);
             return (
@@ -479,6 +497,49 @@ export function EksplorasiScreen({
               </Pressable>
             );
           })}
+
+          {scoredLaptops.length > 0 ? (
+            <Pressable
+              onPress={() => {
+                if (hapticsEnabled) {
+                  Haptics.selectionAsync().catch(() => {});
+                }
+                onOpenAllLaptops(searchQuery.trim());
+              }}
+              style={({ pressed }) => [
+                styles.showAllBtn,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderAccent,
+                  opacity: pressed ? 0.85 : 1,
+                },
+                shadows.soft,
+              ]}
+            >
+              <View style={styles.showAllCopy}>
+                <Text
+                  style={[styles.showAllTitle, { color: colors.accent }]}
+                >
+                  Tampilkan semua ({scoredLaptops.length} laptop)
+                </Text>
+                <Text
+                  style={[styles.showAllSub, { color: colors.textMuted }]}
+                >
+                  {remainingCount > 0
+                    ? `+${remainingCount} laptop lainnya pada filter ini • Filter brand, spek & sortir`
+                    : 'Filter berdasarkan brand, spek, harga & sortir lengkap'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.showAllIconBox,
+                  { backgroundColor: colors.accentSoftBg },
+                ]}
+              >
+                <Icon name="sliders" size={16} color={colors.accent} />
+              </View>
+            </Pressable>
+          ) : null}
         </View>
       )}
     </ScrollView>
@@ -767,5 +828,43 @@ const styles = StyleSheet.create({
   resetBtnText: {
     fontFamily: fonts.bold,
     fontSize: 12,
+  },
+  emptyCatalogLink: {
+    marginTop: 10,
+    paddingVertical: 4,
+  },
+  emptyCatalogText: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+  },
+  showAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    marginTop: 2,
+  },
+  showAllCopy: {
+    flex: 1,
+  },
+  showAllTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 13.5,
+    marginBottom: 2,
+  },
+  showAllSub: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+  },
+  showAllIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
