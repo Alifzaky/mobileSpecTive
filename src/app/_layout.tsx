@@ -1,40 +1,40 @@
-import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { Slot, useRouter, useSegments } from "expo-router";
-import { AuthProvider, useAuth } from "../context/AuthContext";
+import "react-native-url-polyfill/auto";
 
-function InitialLayout() {
-  const { session, isLoading } = useAuth();
-  const segments = useSegments();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (isLoading) return;
-
-    const inAuthGroup = segments[0] === "(auth)";
-
-    if (!session && !inAuthGroup) {
-      router.replace("/(auth)/login");
-    } else if (session && inAuthGroup) {
-      router.replace("/(app)");
-    }
-  }, [session, isLoading, segments]);
-
-  if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#0f172a" }}>
-        <ActivityIndicator size="large" color="#0ea5e9" />
-      </View>
-    );
-  }
-
-  return <Slot />;
-}
+import { Pressable, Text } from "react-native";
+import { Stack, useRouter } from "expo-router";
 
 export default function RootLayout() {
+  const router = useRouter();
+
   return (
-    <AuthProvider>
-      <InitialLayout />
-    </AuthProvider>
+    <Stack>
+      <Stack.Screen
+        name="index"
+        options={{
+          title: "Spective",
+          headerShown: true,
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push("/modal")}
+              accessibilityRole="button"
+              accessibilityLabel="Buka demo Expo Router"
+              style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+            >
+              <Text style={{ color: "#0284c7", fontWeight: "600" }}>
+                Demo Router
+              </Text>
+            </Pressable>
+          ),
+        }}
+      />
+
+      <Stack.Screen
+        name="modal"
+        options={{
+          title: "Router Demo",
+          presentation: "modal",
+        }}
+      />
+    </Stack>
   );
 }
