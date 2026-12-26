@@ -26,6 +26,14 @@ export function Icon({
 
   const renderPaths = () => {
     switch (name) {
+      case 'arrow-left':
+        return (
+          <Path
+            d="M19 12H5m0 0 6 6m-6-6 6-6"
+            fill="none"
+            {...common}
+          />
+        );
       case 'battery':
         return (
           <>
@@ -151,6 +159,17 @@ export function Icon({
           <>
             <Rect x={5} y={4} width={14} height={11} rx={1.5} fill="none" {...common} />
             <Path d="M3 19h18M7 19l1-4h8l1 4" fill="none" {...common} />
+          </>
+        );
+      case 'logout':
+        return (
+          <>
+            <Path
+              d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"
+              fill="none"
+              {...common}
+            />
+            <Path d="m16 17 5-5-5-5M21 12H9" fill="none" {...common} />
           </>
         );
       case 'monitor':

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BottomNav } from './src/components/BottomNav';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
 import {
   AddServiceLogModal,
   AddTaskModal,
@@ -36,15 +37,15 @@ import {
   createInitialProfile,
 } from './src/data/seedData';
 import { CameraDiagnosisScreen } from './src/screens/CameraDiagnosisScreen';
+import { AllLaptopsScreen } from './src/screens/AllLaptopsScreen';
+import { AuthScreen } from './src/screens/AuthScreen';
 import { DiagnosaScreen } from './src/screens/DiagnosaScreen';
 import { EksplorasiScreen } from './src/screens/EksplorasiScreen';
 import { LaptopkuScreen } from './src/screens/LaptopkuScreen';
 import { ProfilScreen } from './src/screens/ProfilScreen';
 import {
-  createSeedState,
   deleteServiceLogFromSupabase,
   deleteTaskFromSupabase,
-  getOrCreateClientId,
   loadLocalCache,
   pushDevicesToSupabase,
   pushDiagnosisHistoryToSupabase,
@@ -134,6 +135,7 @@ function LapifyAppShell({
   onSyncNow,
   onApplySupabaseConfig,
   onResetDemo,
+  onSignOut,
 }: {
   appState: AppDatabaseState;
   setAppState: React.Dispatch<React.SetStateAction<AppDatabaseState>>;
@@ -143,12 +145,15 @@ function LapifyAppShell({
   onSyncNow: () => Promise<void>;
   onApplySupabaseConfig: (cfg: SupabaseConfig) => Promise<void>;
   onResetDemo: () => Promise<void>;
+  onSignOut: () => Promise<void>;
 }) {
   const { colors } = useTheme();
   const [activeNav, setActiveNav] = useState<NavTab>('Eksplorasi');
   const [exploreFilter, setExploreFilter] = useState<LaptopCategory>('Coding');
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [showCameraDiagnosis, setShowCameraDiagnosis] = useState(false);
+  const [showAllLaptops, setShowAllLaptops] = useState(false);
+  const [allLaptopsInitialSearch, setAllLaptopsInitialSearch] = useState('');
   const [diagnosisPhotoUri, setDiagnosisPhotoUri] = useState<string | null>(null);
 
   // Modal state
@@ -182,6 +187,7 @@ function LapifyAppShell({
         setActiveNav(destination);
         setShowNotifications(false);
         setShowCameraDiagnosis(false);
+        setShowAllLaptops(false);
       });
 
     // Menangani notifikasi yang menjadi penyebab aplikasi dibuka (cold-start).
@@ -194,6 +200,7 @@ function LapifyAppShell({
         setActiveNav(destination);
         setShowNotifications(false);
         setShowCameraDiagnosis(false);
+        setShowAllLaptops(false);
       })
       .catch((error) => {
         console.warn('[Spective] Gagal membaca notifikasi saat cold-start:', error);
@@ -223,6 +230,17 @@ function LapifyAppShell({
     }),
     [appState.profile],
   );
+
+  const scoredAllLaptops = useMemo(() => {
+    return appState.laptops
+      .map((l) => ({
+        ...l,
+        computedMatch: quizCompleted
+          ? calculateQuizMatchScore(l, quizAnswers)
+          : l.baseMatchScore,
+      }))
+      .sort((a, b) => b.computedMatch - a.computedMatch);
+  }, [appState.laptops, quizCompleted, quizAnswers]);
 
   const scoredComparedLaptops = useMemo(() => {
     return appState.laptops
@@ -619,6 +637,19 @@ function LapifyAppShell({
               setShowCameraDiagnosis(false);
             }}
           />
+        ) : showAllLaptops ? (
+          <AllLaptopsScreen
+            laptops={scoredAllLaptops}
+            bookmarkedIds={appState.bookmarkedIds}
+            comparedIds={appState.comparedIds}
+            hapticsEnabled={appState.profile.hapticsEnabled}
+            initialSearchQuery={allLaptopsInitialSearch}
+            onClose={() => setShowAllLaptops(false)}
+            onToggleCompare={toggleCompare}
+            onToggleBookmark={toggleBookmark}
+            onOpenCompare={() => setShowCompare(true)}
+            onSelectLaptop={(laptop) => setSelectedLaptop(laptop)}
+          />
         ) : (
           <>
             {activeNav === 'Eksplorasi' ? (
@@ -637,6 +668,10 @@ function LapifyAppShell({
                 onOpenNotifications={() => setShowNotifications(true)}
                 onOpenQuiz={() => setShowQuiz(true)}
                 onOpenCompare={() => setShowCompare(true)}
+                onOpenAllLaptops={(initialSearch = '') => {
+                  setAllLaptopsInitialSearch(initialSearch);
+                  setShowAllLaptops(true);
+                }}
                 onSelectLaptop={(laptop) => setSelectedLaptop(laptop)}
               />
             ) : null}
@@ -682,13 +717,14 @@ function LapifyAppShell({
                 onOpenSupabaseConfig={() => setShowSupabaseConfig(true)}
                 onResetDemo={onResetDemo}
                 onNavigateTab={(tab) => setActiveNav(tab)}
+                onSignOut={onSignOut}
               />
             ) : null}
           </>
         )}
       </View>
 
-      {!showCameraDiagnosis ? (
+      {!showCameraDiagnosis && !showAllLaptops ? (
         <BottomNav
           activeNav={activeNav}
           onSelect={setActiveNav}
@@ -768,7 +804,29 @@ function LapifyAppShell({
   );
 }
 
-export default function App() {
+const createBootState = (): AppDatabaseState => ({
+  profile: createInitialProfile('client-booting'),
+  laptops: SEED_LAPTOPS,
+  diagnosisCatalog: SEED_DIAGNOSIS_CATALOG,
+  bookmarkedIds: ['asus-zenbook-14-oled'],
+  comparedIds: ['asus-zenbook-14-oled', 'lenovo-yoga-slim-7'],
+  devices: SEED_DEVICES,
+  tasks: SEED_MAINTENANCE_TASKS,
+  serviceLogs: SEED_SERVICE_LOGS,
+  diagnosisHistory: [],
+  notifications: SEED_NOTIFICATIONS,
+});
+
+function AppContent() {
+  const { isLoading: authLoading, session, refreshAuthClient, signOut } =
+    useAuth();
+  const authUserId = session?.user.id ?? null;
+  const authEmail = session?.user.email ?? '';
+  const rawCallsign = session?.user.user_metadata?.callsign;
+  const authCallsign =
+    typeof rawCallsign === 'string' && rawCallsign.trim()
+      ? rawCallsign.trim()
+      : authEmail.split('@')[0] || 'Pengguna Spective';
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -777,18 +835,7 @@ export default function App() {
     Inter_800ExtraBold,
   });
 
-  const [appState, setAppState] = useState<AppDatabaseState>(() => ({
-    profile: createInitialProfile('client-booting'),
-    laptops: SEED_LAPTOPS,
-    diagnosisCatalog: SEED_DIAGNOSIS_CATALOG,
-    bookmarkedIds: ['asus-zenbook-14-oled'],
-    comparedIds: ['asus-zenbook-14-oled', 'lenovo-yoga-slim-7'],
-    devices: SEED_DEVICES,
-    tasks: SEED_MAINTENANCE_TASKS,
-    serviceLogs: SEED_SERVICE_LOGS,
-    diagnosisHistory: [],
-    notifications: SEED_NOTIFICATIONS,
-  }));
+  const [appState, setAppState] = useState<AppDatabaseState>(createBootState);
   const [hydrated, setHydrated] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [supabaseConfig, setSupabaseConfig] = useState<SupabaseConfig>({
@@ -802,15 +849,38 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      const [clientId, cfg] = await Promise.all([
-        getOrCreateClientId(),
-        loadEffectiveSupabaseConfig(),
-      ]);
-      if (!active) return;
-      setSupabaseConfig(cfg);
+    void loadEffectiveSupabaseConfig().then((config) => {
+      if (active) setSupabaseConfig(config);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      const local = await loadLocalCache(clientId);
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!authUserId) {
+      setHydrated(false);
+      setSyncing(false);
+      setAppState(createBootState());
+      setSyncState({
+        status: 'unconfigured',
+        lastSyncedLabel: 'Memuat database...',
+      });
+      return;
+    }
+
+    let active = true;
+    setHydrated(false);
+
+    (async () => {
+      const profileOverrides = {
+        authUserId,
+        fullName: authCallsign,
+        email: authEmail,
+      };
+      const local = await loadLocalCache(authUserId, profileOverrides);
       if (!active) return;
       setAppState(local);
       setHydrated(true);
@@ -826,12 +896,14 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, authUserId, authEmail, authCallsign]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !authUserId || appState.profile.clientId !== authUserId) {
+      return;
+    }
     saveLocalCache(appState);
-  }, [hydrated, appState]);
+  }, [hydrated, authUserId, appState]);
 
   const handleSyncNow = useCallback(async () => {
     setSyncing(true);
@@ -845,24 +917,30 @@ export default function App() {
     async (cfg: SupabaseConfig) => {
       await saveSupabaseConfigOverride(cfg);
       setSupabaseConfig(cfg);
+      refreshAuthClient();
+      if (!authUserId) return;
       setSyncing(true);
       const result = await syncWithSupabase(appState);
       setAppState(result.state);
       setSyncState(result.sync);
       setSyncing(false);
     },
-    [appState],
+    [appState, authUserId, refreshAuthClient],
   );
 
   const handleResetDemo = useCallback(async () => {
     setSyncing(true);
-    const fresh = await resetWorkspaceInSupabase(appState.profile.clientId);
+    const fresh = await resetWorkspaceInSupabase(appState.profile.clientId, {
+      authUserId,
+      fullName: authCallsign,
+      email: authEmail,
+    });
     setAppState(fresh);
     const result = await syncWithSupabase(fresh);
     setAppState(result.state);
     setSyncState(result.sync);
     setSyncing(false);
-  }, [appState.profile.clientId]);
+  }, [appState.profile.clientId, authUserId, authCallsign, authEmail]);
 
   const handleChangeThemePreference = useCallback((next: ThemePreference) => {
     setAppState((prev) => {
@@ -871,7 +949,9 @@ export default function App() {
         themeMode: next,
         updatedAt: new Date().toISOString(),
       };
-      pushProfileToSupabase(nextProfile).catch(() => {});
+      if (nextProfile.clientId && nextProfile.clientId !== 'client-booting') {
+        pushProfileToSupabase(nextProfile).catch(() => {});
+      }
       return { ...prev, profile: nextProfile };
     });
   }, []);
@@ -886,18 +966,48 @@ export default function App() {
         preference={appState.profile.themeMode}
         onChangePreference={handleChangeThemePreference}
       >
-        <LapifyAppShell
-          appState={appState}
-          setAppState={setAppState}
-          syncState={syncState}
-          syncing={syncing}
-          supabaseConfig={supabaseConfig}
-          onSyncNow={handleSyncNow}
-          onApplySupabaseConfig={handleApplySupabaseConfig}
-          onResetDemo={handleResetDemo}
-        />
+        {authLoading || (session && !hydrated) ? (
+          <AuthLoadingScreen />
+        ) : session ? (
+          <LapifyAppShell
+            appState={appState}
+            setAppState={setAppState}
+            syncState={syncState}
+            syncing={syncing}
+            supabaseConfig={supabaseConfig}
+            onSyncNow={handleSyncNow}
+            onApplySupabaseConfig={handleApplySupabaseConfig}
+            onResetDemo={handleResetDemo}
+            onSignOut={signOut}
+          />
+        ) : (
+          <AuthScreen
+            supabaseConfig={supabaseConfig}
+            onApplySupabaseConfig={handleApplySupabaseConfig}
+          />
+        )}
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+function AuthLoadingScreen() {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.authLoading, { backgroundColor: colors.bg }]}>
+      <ActivityIndicator size="large" color={colors.accent} />
+      <Text style={[styles.authLoadingText, { color: colors.textMuted }]}>
+        Memulihkan sesi...
+      </Text>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
 
@@ -909,5 +1019,15 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     zIndex: 1,
+  },
+  authLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  authLoadingText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 14,
   },
 });

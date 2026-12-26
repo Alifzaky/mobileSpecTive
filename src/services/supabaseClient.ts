@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ConnectionStatus, SupabaseConfig } from '../types/lapify';
 
@@ -6,6 +8,35 @@ const SUPABASE_CONFIG_STORAGE_KEY = '@spective/supabase_config_v1';
 
 let cachedClient: SupabaseClient | null = null;
 let cachedSignature = '';
+
+const authStorage = {
+  getItem: (key: string): Promise<string | null> => {
+    if (Platform.OS === 'web') {
+      return Promise.resolve(
+        typeof localStorage === 'undefined' ? null : localStorage.getItem(key),
+      );
+    }
+    return SecureStore.getItemAsync(key);
+  },
+  setItem: async (key: string, value: string): Promise<void> => {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(key, value);
+      }
+      return;
+    }
+    await SecureStore.setItemAsync(key, value);
+  },
+  removeItem: async (key: string): Promise<void> => {
+    if (Platform.OS === 'web') {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+      }
+      return;
+    }
+    await SecureStore.deleteItemAsync(key);
+  },
+};
 
 function isPlaceholderUrl(url: string): boolean {
   return (
@@ -78,7 +109,7 @@ export async function clearSupabaseConfigOverride(): Promise<void> {
 function createRnSupabaseClient(url: string, anonKey: string): SupabaseClient {
   return createClient(url, anonKey, {
     auth: {
-      storage: AsyncStorage,
+      storage: authStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,

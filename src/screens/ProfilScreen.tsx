@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { Icon } from '../components/Icon';
 import { ThemeToggleButton } from '../components/ThemeToggleButton';
 import { PushTokenCard } from '../components/PushTokenCard';
+import { useAuth } from '../context/AuthContext';
 import { formatRupiah } from '../data/seedData';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/tokens';
@@ -37,6 +38,7 @@ interface ProfilScreenProps {
   onSyncNow: () => Promise<void>;
   onOpenSupabaseConfig: () => void;
   onResetDemo: () => Promise<void>;
+  onSignOut: () => Promise<void>;
   onNavigateTab: (tab: 'Eksplorasi' | 'Laptopku' | 'Diagnosa') => void;
 }
 
@@ -51,12 +53,22 @@ export function ProfilScreen({
   onSyncNow,
   onOpenSupabaseConfig,
   onResetDemo,
+  onSignOut,
   onNavigateTab,
 }: ProfilScreenProps) {
   const { colors, shadows, preference, setPreference } = useTheme();
+  const { user, session } = useAuth();
   const [editingProfile, setEditingProfile] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [nameDraft, setNameDraft] = useState(profile.fullName);
   const [emailDraft, setEmailDraft] = useState(profile.email);
+  const sessionCallsign =
+    typeof user?.user_metadata?.callsign === 'string'
+      ? user.user_metadata.callsign.trim()
+      : '';
+  const displayName =
+    profile.fullName?.trim() || sessionCallsign || 'Pengguna Spective';
+  const displayEmail = profile.email?.trim() || user?.email || '';
 
   const themeOptions: {
     value: ThemePreference;
@@ -175,16 +187,24 @@ export function ProfilScreen({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.profileName, { color: colors.textPrimary }]}>
-              {profile.fullName}
+              {displayName}
             </Text>
             <Text style={[styles.profileEmail, { color: colors.textMuted }]}>
-              {profile.email || 'Belum ada email'}
+              {displayEmail || 'Belum ada email'}
             </Text>
+            {session ? (
+              <Text
+                style={[styles.sessionMeta, { color: colors.emeraldText }]}
+                numberOfLines={1}
+              >
+                Sesi Aktif • UID: {session.user.id.slice(0, 8)}...
+              </Text>
+            ) : null}
           </View>
           <Pressable
             onPress={() => {
-              setNameDraft(profile.fullName);
-              setEmailDraft(profile.email);
+              setNameDraft(displayName);
+              setEmailDraft(displayEmail);
               setEditingProfile((v) => !v);
             }}
             style={[
@@ -401,7 +421,7 @@ export function ProfilScreen({
         </View>
 
         <Text style={[styles.clientIdText, { color: colors.textEyebrow }]}>
-          Client ID: {profile.clientId}
+          {session ? `Session UID: ${session.user.id}` : `Client ID: ${profile.clientId}`}
         </Text>
 
         {syncState.errorMessage ? (
@@ -630,6 +650,43 @@ export function ProfilScreen({
           Reset Data Demo
         </Text>
       </Pressable>
+
+      <Pressable
+        disabled={signingOut}
+        onPress={() => {
+          if (signingOut) return;
+          setSigningOut(true);
+          onSignOut()
+            .catch((error: unknown) => {
+              Alert.alert(
+                'Gagal Keluar',
+                error instanceof Error
+                  ? error.message
+                  : 'Sesi tidak dapat diakhiri. Silakan coba kembali.',
+              );
+            })
+            .finally(() => {
+              setSigningOut(false);
+            });
+        }}
+        style={[
+          styles.signOutButton,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            opacity: signingOut ? 0.65 : 1,
+          },
+        ]}
+      >
+        {signingOut ? (
+          <ActivityIndicator size="small" color={colors.danger} />
+        ) : (
+          <Icon name="logout" size={15} color={colors.danger} />
+        )}
+        <Text style={[styles.signOutText, { color: colors.danger }]}>
+          {signingOut ? 'Mengakhiri Sesi...' : 'Keluar dari Akun'}
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -683,6 +740,11 @@ const styles = StyleSheet.create({
   profileEmail: {
     fontFamily: fonts.medium,
     fontSize: 12,
+  },
+  sessionMeta: {
+    fontFamily: fonts.semibold,
+    fontSize: 10.5,
+    marginTop: 3,
   },
   editPill: {
     paddingHorizontal: 11,
@@ -942,5 +1004,19 @@ const styles = StyleSheet.create({
   resetText: {
     fontFamily: fonts.bold,
     fontSize: 12.5,
+  },
+  signOutButton: {
+    flexDirection: 'row',
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 13,
+    marginTop: 10,
+  },
+  signOutText: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
   },
 });
