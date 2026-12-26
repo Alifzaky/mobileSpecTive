@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import {
@@ -77,8 +77,6 @@ import type {
   UserProfile,
 } from './src/types/lapify';
 
-// Mengatur perilaku notifikasi ketika aplikasi sedang berada di foreground.
-// Handler harus didaftarkan pada scope module agar berlaku secara global.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
@@ -88,10 +86,6 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/**
- * Mengubah nilai screen dari payload push menjadi tab internal Spective.
- * Jika payload tidak dikenal/kosong, pengguna diarahkan ke tab Eksplorasi.
- */
 function getDestinationFromNotification(
   data: Record<string, unknown> | undefined,
 ): NavTab {
@@ -151,7 +145,6 @@ function LapifyAppShell({
   const [showCameraDiagnosis, setShowCameraDiagnosis] = useState(false);
   const [diagnosisPhotoUri, setDiagnosisPhotoUri] = useState<string | null>(null);
 
-  // Modal state
   const [showNotifications, setShowNotifications] = useState(false);
   const [showQuiz, setShowQuiz] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
@@ -165,9 +158,7 @@ function LapifyAppShell({
 
   const clientId = appState.profile.clientId;
 
-  // Notification lifecycle: received (foreground), response (tap), dan cold-start.
   useEffect(() => {
-    // Dipanggil saat notifikasi tiba ketika aplikasi sedang terbuka.
     const receivedSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
         const data = notification.request.content.data;
@@ -184,7 +175,6 @@ function LapifyAppShell({
         setShowCameraDiagnosis(false);
       });
 
-    // Menangani notifikasi yang menjadi penyebab aplikasi dibuka (cold-start).
     Notifications.getLastNotificationResponseAsync()
       .then((lastResponse) => {
         if (!lastResponse) return;
@@ -199,7 +189,6 @@ function LapifyAppShell({
         console.warn('[Spective] Gagal membaca notifikasi saat cold-start:', error);
       });
 
-    // Bersihkan listener saat komponen dilepas agar tidak terjadi memory leak.
     return () => {
       receivedSubscription.remove();
       responseSubscription.remove();

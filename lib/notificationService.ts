@@ -37,10 +37,6 @@ export function getExpoProjectId(): string | null {
     : null;
 }
 
-/**
- * Memeriksa perangkat, menyiapkan channel Android, meminta izin,
- * lalu mengambil Expo Push Token untuk proyek EAS ini.
- */
 export async function registerForPushNotificationsAsync(): Promise<string> {
   if (Platform.OS === 'web') {
     throw new PushNotificationSetupError(
@@ -49,7 +45,6 @@ export async function registerForPushNotificationsAsync(): Promise<string> {
     );
   }
 
-  // Mengikuti materi Modul 6: token push didaftarkan dari perangkat fisik.
   if (!Device.isDevice) {
     throw new PushNotificationSetupError(
       'DEVICE_NOT_PHYSICAL',
@@ -57,7 +52,6 @@ export async function registerForPushNotificationsAsync(): Promise<string> {
     );
   }
 
-  // Android 8.0+ memerlukan notification channel.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Notifikasi Spective',
@@ -68,7 +62,6 @@ export async function registerForPushNotificationsAsync(): Promise<string> {
     });
   }
 
-  // Periksa izin yang sudah ada sebelum menampilkan dialog sistem.
   const existingPermissions = await Notifications.getPermissionsAsync();
   let finalStatus = existingPermissions.status;
 
@@ -85,7 +78,6 @@ export async function registerForPushNotificationsAsync(): Promise<string> {
     );
   }
 
-  // Expo memerlukan projectId agar token terhubung ke proyek yang benar.
   const projectId = getExpoProjectId();
 
   if (!projectId) {
