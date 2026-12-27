@@ -170,3 +170,20 @@ export interface SyncState {
   lastSyncedLabel: string;
   errorMessage?: string;
 }
+
+export interface ExternalExchangeRateResponse {
+  result: string;
+  base_code: string;
+  time_last_update_utc: string;
+  rates: {
+    IDR: number;
+    [currency: string]: number | undefined;
+  };
+}
+
+export interface MarketCurrencyInfo {
+  baseCurrency: string;
+  idrPerUsd: number;
+  updatedAtLabel: string;
+  source: string;
+}

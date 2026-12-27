@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,12 +8,14 @@ import {
   View,
 } from 'react-native';
 import { formatRupiah } from '../data/seedData';
+import { loadLaptopUsdEstimate } from '../services/externalApiService';
 import { useTheme } from '../theme/ThemeContext';
 import { fonts } from '../theme/tokens';
 import type {
   AppNotification,
   LaptopCategory,
   LaptopSpec,
+  MarketCurrencyInfo,
   QuizAnswers,
 } from '../types/lapify';
 import { BottomSheetModal } from './BottomSheetModal';
@@ -546,6 +549,54 @@ export function LaptopDetailModal({
   onRegisterAsMine,
 }: LaptopDetailModalProps) {
   const { colors } = useTheme();
+  const [usdEstimate, setUsdEstimate] = useState<{
+    market: MarketCurrencyInfo;
+    estimatedUsd: number;
+  } | null>(null);
+  const [loadingUsd, setLoadingUsd] = useState(false);
+  const [usdError, setUsdError] = useState<string | null>(null);
+
+  const fetchEstimate = useCallback(
+    (priceIdr: number, forceRefresh = false) => {
+      let active = true;
+      setLoadingUsd(true);
+      setUsdError(null);
+
+      loadLaptopUsdEstimate(priceIdr, forceRefresh)
+        .then((result) => {
+          if (!active) return;
+          setUsdEstimate(result);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setUsdEstimate(null);
+          setUsdError(
+            error instanceof Error
+              ? error.message
+              : 'Kurs eksternal tidak tersedia.',
+          );
+        })
+        .finally(() => {
+          if (active) setLoadingUsd(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!laptop) {
+      setUsdEstimate(null);
+      setUsdError(null);
+      setLoadingUsd(false);
+      return;
+    }
+    return fetchEstimate(laptop.priceIdr, false);
+  }, [laptop, fetchEstimate]);
+
   if (!laptop) return null;
 
   const specRows = [
@@ -593,6 +644,34 @@ export function LaptopDetailModal({
           <Text style={[styles.detailPrice, { color: colors.textPrimary }]}>
             {formatRupiah(laptop.priceIdr)}
           </Text>
+          <View style={styles.usdRow}>
+            {loadingUsd ? (
+              <View style={styles.usdLoadingWrap}>
+                <ActivityIndicator size="small" color={colors.accent} />
+                <Text style={[styles.usdText, { color: colors.textMuted }]}>
+                  Memuat kurs USD...
+                </Text>
+              </View>
+            ) : usdEstimate ? (
+              <Text style={[styles.usdText, { color: colors.accent }]}>
+                ≈ US${usdEstimate.estimatedUsd.toLocaleString('en-US')} (Kurs{' '}
+                {formatRupiah(usdEstimate.market.idrPerUsd)}/USD)
+              </Text>
+            ) : (
+              <Text style={[styles.usdText, { color: colors.textEyebrow }]}>
+                {usdError ? 'Kurs global offline' : ''}
+              </Text>
+            )}
+            <Pressable
+              onPress={() => fetchEstimate(laptop.priceIdr, true)}
+              disabled={loadingUsd}
+              hitSlop={6}
+              accessibilityLabel="Muat ulang kurs USD"
+              style={styles.usdRefreshBtn}
+            >
+              <Icon name="refresh" size={12} color={colors.accent} />
+            </Pressable>
+          </View>
           <Text style={[styles.detailDesc, { color: colors.textMuted }]}>
             {laptop.description}
           </Text>
@@ -954,7 +1033,27 @@ const styles = StyleSheet.create({
   detailPrice: {
     fontFamily: fonts.extrabold,
     fontSize: 16,
-    marginBottom: 4,
+    marginBottom: 3,
+  },
+  usdRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 6,
+  },
+  usdLoadingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  usdText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+    flex: 1,
+  },
+  usdRefreshBtn: {
+    padding: 3,
   },
   detailDesc: {
     fontFamily: fonts.regular,
