@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0b1120",
+    "backgroundColor": "#01061B",
     "ios": {
       "supportsTablet": true
     },
@@ -14,7 +14,7 @@
       "package": "com.mobile.spective",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#0b1120",
+        "backgroundColor": "#01061B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -41,7 +41,7 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0b1120"
+          "backgroundColor": "#01061B"
         }
       ],
       "expo-notifications",
